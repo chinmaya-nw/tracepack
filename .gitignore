@@ -1,5 +1,5 @@
-tracepack
-tracepack.exe
-dist/
+/tracepack
+/tracepack.exe
+/dist/
 *.zip
 *.zip.tmp
