@@ -2,7 +2,7 @@
 # tracepack installer — downloads the matching prebuilt binary from GitHub Releases.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/<OWNER>/<REPO>/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/chinmaya-nw/tracepack/main/install.sh | sh
 #
 # Optional overrides (env vars or flags):
 #   TRACEPACK_REPO="owner/repo"      or  --repo owner/repo
@@ -13,7 +13,7 @@
 set -eu
 
 # Change this once after pushing the repository to GitHub.
-DEFAULT_REPO="OWNER/tracepack"
+DEFAULT_REPO="chinmaya-nw/tracepack"
 
 REPO="${TRACEPACK_REPO:-$DEFAULT_REPO}"
 VERSION="${TRACEPACK_VERSION:-latest}"

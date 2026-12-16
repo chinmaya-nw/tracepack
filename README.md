@@ -1,5 +1,8 @@
 # tracepack
 
+[![CI](https://github.com/chinmaya-nw/tracepack/actions/workflows/ci.yml/badge.svg)](https://github.com/chinmaya-nw/tracepack/actions/workflows/ci.yml)
+[![Release](https://github.com/chinmaya-nw/tracepack/actions/workflows/release.yml/badge.svg)](https://github.com/chinmaya-nw/tracepack/releases/latest)
+
 Zero-dependency Go CLI that collects **Cursor**, **OpenAI Codex**, and **Claude Code** session traces for one or more user-specified project folders, **automatically masks secrets**, and bundles everything into a single form-ready `.zip` archive.
 
 Built for hackathon trace submission via web forms (Google Forms, Tally, Typeform, Airtable, etc.). Secret redaction and Cursor/Codex log parsing are adapted from MIT-licensed [kenn-io/agentsview](https://github.com/kenn-io/agentsview) (`agentsview.io`).
@@ -8,22 +11,35 @@ Built for hackathon trace submission via web forms (Google Forms, Tally, Typefor
 
 ## Quick Start (Participants)
 
-### 0. Install (macOS / Linux / Git Bash)
+### 0. Install
+
+**macOS / Linux / Windows (Git Bash):**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<OWNER>/<REPO>/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/chinmaya-nw/tracepack/main/install.sh | sh
 ```
-*(Auto-detects Apple Silicon vs Intel macOS, Linux amd64/arm64, and Windows Git Bash, verifies SHA-256 against `checksums.txt`, and installs to `~/.local/bin/tracepack` without Gatekeeper quarantine.)*
+- Auto-detects Apple Silicon (`darwin-arm64`), Intel macOS (`darwin-amd64`), Linux (`amd64`/`arm64`), and Windows Git Bash (`windows-amd64.exe`).
+- Verifies SHA-256 against `checksums.txt` and installs to `~/.local/bin/tracepack` (clears macOS Gatekeeper quarantine automatically).
+- Pin a specific version if needed:
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/chinmaya-nw/tracepack/main/install.sh | TRACEPACK_VERSION=v0.1.0 sh
+  ```
+
+**Windows (PowerShell) or manual download:**
+Download `tracepack-windows-amd64.exe` (or any platform binary) directly from [GitHub Releases](https://github.com/chinmaya-nw/tracepack/releases/latest).
+
+---
 
 ### 1. Interactive mode (easiest)
-Just run `tracepack` with no arguments:
+Run `tracepack` with no arguments:
 
 ```bash
-./tracepack
+tracepack
 ```
+*(If `~/.local/bin` is not in your `PATH`, run `~/.local/bin/tracepack`.)*
 
 It will prompt you for:
 1. Optional team / participant name
-2. One or more hackathon project folder paths (you can paste or drag-and-drop folders; press Enter when done)
+2. One or more hackathon project folder paths (paste or drag-and-drop folders; press Enter when done)
 3. Optional start date filter (`YYYY-MM-DD`)
 
 It previews every matched session and asks for confirmation before creating the `.zip`.
@@ -31,23 +47,23 @@ It previews every matched session and asks for confirmation before creating the 
 ### 2. One-line CLI mode
 ```bash
 # Single or multiple project folders as positional arguments
-./tracepack --team alpha --name "Aarav" --since 2026-12-10 ~/work/bench-fix ~/work/new-task
+tracepack --team alpha --name "Aarav" --since 2026-12-10 ~/work/bench-fix ~/work/new-task
 
 # Or with repeatable -f / --folder flags and explicit zip filename
-./tracepack -f ~/work/bench-fix -f ~/work/new-task --team alpha -o alpha-traces.zip -y
+tracepack -f ~/work/bench-fix -f ~/work/new-task --team alpha -o alpha-traces.zip -y
 
 # Preview matched sessions without creating a zip
-./tracepack --dry-run ~/work/bench-fix
+tracepack --dry-run ~/work/bench-fix
 
 # Include only Cursor and Codex (skip Claude Code)
-./tracepack --agents codex,cursor --team alpha ~/work/bench-fix
+tracepack --agents codex,cursor --team alpha ~/work/bench-fix
 ```
 
 ### 3. Direct trace folder input
-If you already copied raw session files into a folder (or want to point directly at `~/.codex/sessions/2026/12/16` or an `agent-transcripts/` directory), you can pass that folder directly too:
+If you already copied raw session files into a folder (or want to point directly at `~/.codex/sessions/2026/12/16` or an `agent-transcripts/` directory), pass that folder directly:
 
 ```bash
-./tracepack ~/.codex/sessions/2026/12/16 -o codex-day1.zip
+tracepack ~/.codex/sessions/2026/12/16 -o codex-day1.zip
 ```
 
 ---
@@ -87,7 +103,9 @@ If you already copied raw session files into a folder (or want to point directly
 
 ---
 
-## Building & Cross-Compiling (Organizers)
+## Building & Releasing (Organizers)
+
+Repository: [github.com/chinmaya-nw/tracepack](https://github.com/chinmaya-nw/tracepack)
 
 Requires Go 1.27+ (100% pure Go, `CGO_ENABLED=0` — cross-compiles cleanly from any OS):
 
@@ -98,8 +116,14 @@ make build
 # Run all unit & end-to-end tests
 make test
 
-# Build release binaries for macOS (arm64/amd64), Linux (amd64/arm64), and Windows (amd64)
+# Build release binaries + checksums.txt for macOS, Linux, and Windows
 make dist
 ```
 
-Distribute the `dist/tracepack-*` binaries to participants alongside your submission form link.
+### Publishing a GitHub Release
+Push a semver tag to trigger [.github/workflows/release.yml](https://github.com/chinmaya-nw/tracepack/blob/main/.github/workflows/release.yml) and publish all platform binaries + `checksums.txt` to [GitHub Releases](https://github.com/chinmaya-nw/tracepack/releases):
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
