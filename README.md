@@ -3,7 +3,7 @@
 [![CI](https://github.com/chinmaya-nw/tracepack/actions/workflows/ci.yml/badge.svg)](https://github.com/chinmaya-nw/tracepack/actions/workflows/ci.yml)
 [![Release](https://github.com/chinmaya-nw/tracepack/actions/workflows/release.yml/badge.svg)](https://github.com/chinmaya-nw/tracepack/releases/latest)
 
-Zero-dependency Go CLI that collects **Cursor**, **OpenAI Codex**, and **Claude Code** session traces for one or more user-specified project folders, **automatically masks secrets**, and bundles everything into a single form-ready `.zip` archive.
+Zero-dependency Go CLI that collects **Cursor**, **OpenAI Codex**, **Google Antigravity**, **Claude Code**, **Gemini CLI**, **GitHub Copilot**, **VS Code Copilot**, **OpenCode**, **Cline**, and **Aider** session traces for one or more user-specified project folders, **automatically masks secrets**, and bundles everything into a single form-ready `.zip` archive.
 
 Built for hackathon trace submission via web forms (Google Forms, Tally, Typeform, Airtable, etc.). Secret redaction and Cursor/Codex log parsing are adapted from MIT-licensed [kenn-io/agentsview](https://github.com/kenn-io/agentsview) (`agentsview.io`).
 
@@ -94,12 +94,19 @@ tracepack ~/.codex/sessions/2026/12/16 -o codex-day1.zip
 
 ## Supported Local Trace Stores
 
-| Agent | Local Storage Read (Read-Only) |
-| :--- | :--- |
-| **OpenAI Codex** (CLI & VS Code extension) | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` & `~/.codex/archived_sessions/` (respects `$CODEX_HOME`) |
-| **Cursor Agent** (CLI & IDE Agent) | `~/.cursor/projects/<encoded-path>/agent-transcripts/` (`.jsonl`, `.txt`, and `subagents/`) |
-| **Cursor IDE** (Composer / Chat) | `globalStorage/state.vscdb` (`cursorDiskKV`) + `workspaceStorage/*/workspace.json` (macOS, Linux, Windows; pure-Go SQLite, no CGO) |
-| **Claude Code** | `~/.claude/projects/<encoded-path>/*.jsonl` (respects `$CLAUDE_CONFIG_DIR`) |
+| Agent | `--agents` key | Local Storage Read (Read-Only) |
+| :--- | :--- | :--- |
+| **OpenAI Codex** (CLI & VS Code extension) | `codex` | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` & `~/.codex/archived_sessions/` (`$CODEX_HOME`) |
+| **Cursor Agent** (CLI & IDE Agent) | `cursor-agent` (or `cursor`) | `~/.cursor/projects/<encoded-path>/agent-transcripts/` (`.jsonl`, `.txt`, and `subagents/`) |
+| **Cursor IDE** (Composer / Chat) | `cursor-ide` (or `cursor`) | `globalStorage/state.vscdb` (`cursorDiskKV`) + `workspaceStorage/*/workspace.json` |
+| **Claude Code** | `claude` | `~/.claude/projects/<encoded-path>/*.jsonl` (`$CLAUDE_CONFIG_DIR`) |
+| **Google Antigravity** (IDE & CLI) | `antigravity` | `~/.gemini/antigravity` & `~/.gemini/antigravity-cli` (`conversation_summaries.db` + `brain/<uuid>/.system_generated/logs/transcript.jsonl`) |
+| **Gemini CLI** | `gemini` | `~/.gemini/tmp/<project-hash-or-alias>/chats/session-*.{json,jsonl}` (`projects.json` / `.project_root`) |
+| **GitHub Copilot CLI** | `copilot` / `copilot-cli` | `~/.copilot/session-state/*.jsonl` (`$COPILOT_HOME`) |
+| **VS Code Copilot Chat** | `vscode-copilot` / `copilot` | `Code/User/workspaceStorage/*/chatSessions/*.json` (Code & Insiders) |
+| **OpenCode** | `opencode` | `~/.local/share/opencode/opencode.db` (v1 & v2 SQLite schemas) |
+| **Cline CLI** | `cline` | `~/.cline/data/sessions/<id>/<id>.{json,messages.json}` |
+| **Aider** | `aider` | `<input-folder>/.aider.chat.history.md` |
 
 ---
 

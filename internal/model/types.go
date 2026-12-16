@@ -6,11 +6,33 @@ import "time"
 type AgentType string
 
 const (
-	AgentCodex       AgentType = "codex"
-	AgentCursorAgent AgentType = "cursor-agent"
-	AgentCursorIDE   AgentType = "cursor-ide"
-	AgentClaude      AgentType = "claude"
+	AgentCodex         AgentType = "codex"
+	AgentCursorAgent   AgentType = "cursor-agent"
+	AgentCursorIDE     AgentType = "cursor-ide"
+	AgentClaude        AgentType = "claude"
+	AgentAntigravity   AgentType = "antigravity"
+	AgentGemini        AgentType = "gemini"
+	AgentCopilot       AgentType = "copilot"
+	AgentVSCodeCopilot AgentType = "vscode-copilot"
+	AgentOpenCode      AgentType = "opencode"
+	AgentCline         AgentType = "cline"
+	AgentAider         AgentType = "aider"
 )
+
+// AllAgents lists every supported coding agent in canonical order.
+var AllAgents = []AgentType{
+	AgentCodex,
+	AgentCursorAgent,
+	AgentCursorIDE,
+	AgentClaude,
+	AgentAntigravity,
+	AgentGemini,
+	AgentCopilot,
+	AgentVSCodeCopilot,
+	AgentOpenCode,
+	AgentCline,
+	AgentAider,
+}
 
 // ToolCall represents an agent tool invocation.
 type ToolCall struct {

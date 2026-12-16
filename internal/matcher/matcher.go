@@ -321,7 +321,7 @@ func uniqueStrings(vals ...string) []string {
 // or an agent-transcripts directory) rather than a source-code workspace.
 func looksLikeDirectTraceDir(dir string) bool {
 	base := strings.ToLower(filepath.Base(dir))
-	if base == "agent-transcripts" || base == "sessions" || base == "archived_sessions" {
+	if base == "agent-transcripts" || base == "sessions" || base == "archived_sessions" || base == "session-state" || base == "chats" {
 		return true
 	}
 	entries, err := os.ReadDir(dir)
@@ -330,10 +330,11 @@ func looksLikeDirectTraceDir(dir string) bool {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if !e.IsDir() && (strings.HasPrefix(name, "rollout-") && strings.HasSuffix(name, ".jsonl") || name == "state.vscdb") {
+		if !e.IsDir() && ((strings.HasPrefix(name, "rollout-") && strings.HasSuffix(name, ".jsonl")) ||
+			name == "state.vscdb" || name == "transcript.jsonl" || name == "conversation_summaries.db" || name == "opencode.db") {
 			return true
 		}
-		if e.IsDir() && name == "agent-transcripts" {
+		if e.IsDir() && (name == "agent-transcripts" || name == ".system_generated") {
 			return true
 		}
 	}

@@ -26,6 +26,12 @@ type DiscoverOptions struct {
 	CursorProjectsDirs []string // optional override for ~/.cursor/projects
 	CursorUserDirs     []string // optional override for Cursor User dir (containing globalStorage/state.vscdb)
 	ClaudeProjectsDirs []string // optional override for ~/.claude/projects
+	AntigravityDirs    []string // optional override for ~/.gemini/antigravity and ~/.gemini/antigravity-cli
+	GeminiDirs         []string // optional override for ~/.gemini
+	CopilotDirs        []string // optional override for ~/.copilot
+	VSCodeUserDirs     []string // optional override for VS Code User dir (workspaceStorage/*/chatSessions)
+	OpenCodeDirs       []string // optional override for ~/.local/share/opencode
+	ClineDirs          []string // optional override for ~/.cline/data/sessions
 }
 
 // DiscoverResult holds discovered sessions plus non-fatal warnings encountered during scanning.
@@ -40,12 +46,11 @@ func Discover(ctx context.Context, opts DiscoverOptions) (*DiscoverResult, error
 		return nil, fmt.Errorf("at least one input folder is required")
 	}
 
-	enabled := make(map[model.AgentType]bool, len(opts.Agents))
+	enabled := make(map[model.AgentType]bool, len(model.AllAgents))
 	if len(opts.Agents) == 0 {
-		enabled[model.AgentCodex] = true
-		enabled[model.AgentCursorAgent] = true
-		enabled[model.AgentCursorIDE] = true
-		enabled[model.AgentClaude] = true
+		for _, a := range model.AllAgents {
+			enabled[a] = true
+		}
 	} else {
 		for _, a := range opts.Agents {
 			enabled[a] = true
@@ -69,7 +74,7 @@ func Discover(ctx context.Context, opts DiscoverOptions) (*DiscoverResult, error
 		res.Sessions = append(res.Sessions, s)
 	}
 
-	// 1. Direct trace directories passed explicitly as folder inputs (e.g. ~/.codex/sessions/2026/12/16).
+	// 1. Direct trace directories passed explicitly as folder inputs.
 	for _, f := range opts.Folders.Folders {
 		if !f.IsTraceStore {
 			continue
@@ -145,7 +150,6 @@ func Discover(ctx context.Context, opts DiscoverOptions) (*DiscoverResult, error
 		for _, userDir := range resolveCursorUserDirs(opts.CursorUserDirs) {
 			dbPath := filepath.Join(userDir, "globalStorage", "state.vscdb")
 			if !fileExists(dbPath) {
-				// Also support caller passing globalStorage dir directly.
 				alt := filepath.Join(userDir, "state.vscdb")
 				if fileExists(alt) {
 					dbPath = alt
@@ -198,6 +202,81 @@ func Discover(ctx context.Context, opts DiscoverOptions) (*DiscoverResult, error
 		}
 	}
 
+	// 6. Google Antigravity IDE & CLI (~/.gemini/antigravity & ~/.gemini/antigravity-cli).
+	if enabled[model.AgentAntigravity] {
+		for _, root := range resolveAntigravityRoots(opts.AntigravityDirs) {
+			sessions, warnings := DiscoverAntigravity(ctx, root, opts.Folders, true, opts.IncludeRaw)
+			res.Warnings = append(res.Warnings, warnings...)
+			for _, s := range sessions {
+				addSession(s)
+			}
+		}
+	}
+
+	// 7. Gemini CLI (~/.gemini/tmp/<hash-or-alias>/chats/session-*.{json,jsonl}).
+	if enabled[model.AgentGemini] {
+		for _, root := range resolveGeminiRoots(opts.GeminiDirs) {
+			sessions, warnings := DiscoverGemini(root, opts.Folders, true, opts.IncludeRaw)
+			res.Warnings = append(res.Warnings, warnings...)
+			for _, s := range sessions {
+				addSession(s)
+			}
+		}
+	}
+
+	// 8. GitHub Copilot CLI (~/.copilot/session-state/*.jsonl).
+	if enabled[model.AgentCopilot] {
+		for _, root := range resolveCopilotRoots(opts.CopilotDirs) {
+			sessions, warnings := DiscoverCopilot(root, opts.Folders, true, opts.IncludeRaw)
+			res.Warnings = append(res.Warnings, warnings...)
+			for _, s := range sessions {
+				addSession(s)
+			}
+		}
+	}
+
+	// 9. VS Code Copilot Chat (Code/User/workspaceStorage/*/chatSessions/*.json).
+	if enabled[model.AgentVSCodeCopilot] {
+		for _, userDir := range resolveVSCodeUserDirs(opts.VSCodeUserDirs) {
+			sessions, warnings := DiscoverVSCodeCopilot(userDir, opts.Folders, true, opts.IncludeRaw)
+			res.Warnings = append(res.Warnings, warnings...)
+			for _, s := range sessions {
+				addSession(s)
+			}
+		}
+	}
+
+	// 10. OpenCode (~/.local/share/opencode/opencode.db).
+	if enabled[model.AgentOpenCode] {
+		for _, dir := range resolveOpenCodeDirs(opts.OpenCodeDirs) {
+			sessions, warnings := DiscoverOpenCode(ctx, dir, opts.Folders, true)
+			res.Warnings = append(res.Warnings, warnings...)
+			for _, s := range sessions {
+				addSession(s)
+			}
+		}
+	}
+
+	// 11. Cline CLI (~/.cline/data/sessions/).
+	if enabled[model.AgentCline] {
+		for _, dir := range resolveClineSessionsDirs(opts.ClineDirs) {
+			sessions, warnings := DiscoverCline(dir, opts.Folders, true, opts.IncludeRaw)
+			res.Warnings = append(res.Warnings, warnings...)
+			for _, s := range sessions {
+				addSession(s)
+			}
+		}
+	}
+
+	// 12. Aider (<input-folder>/.aider.chat.history.md).
+	if enabled[model.AgentAider] {
+		sessions, warnings := DiscoverAider(opts.Folders, opts.IncludeRaw)
+		res.Warnings = append(res.Warnings, warnings...)
+		for _, s := range sessions {
+			addSession(s)
+		}
+	}
+
 	sort.Slice(res.Sessions, func(i, j int) bool {
 		ti, tj := res.Sessions[i].StartedAt, res.Sessions[j].StartedAt
 		if !ti.Equal(tj) {
@@ -216,7 +295,7 @@ func scanDirectTraceDir(ctx context.Context, dir string, enabled map[model.Agent
 	var sessions []*model.Session
 	var warnings []string
 
-	// Case A: Directory contains state.vscdb directly.
+	// Case A: Directory contains state.vscdb directly (Cursor IDE).
 	if enabled[model.AgentCursorIDE] {
 		if dbPath := filepath.Join(dir, "state.vscdb"); fileExists(dbPath) {
 			found, err := ParseCursorIDEDB(ctx, dbPath, nil, nil, false)
@@ -228,7 +307,42 @@ func scanDirectTraceDir(ctx context.Context, dir string, enabled map[model.Agent
 		}
 	}
 
-	// Case B: Directory contains or is agent-transcripts/.
+	// Case B: Directory contains opencode.db directly.
+	if enabled[model.AgentOpenCode] {
+		if dbPath := filepath.Join(dir, "opencode.db"); fileExists(dbPath) {
+			found, err := ParseOpenCodeDB(ctx, dbPath, nil, false)
+			if err != nil {
+				warnings = append(warnings, fmt.Sprintf("opencode %s: %v", dbPath, err))
+			} else {
+				sessions = append(sessions, found...)
+			}
+		}
+	}
+
+	// Case C: Directory is an Antigravity root, brain/<uuid>, or logs dir with transcript.jsonl.
+	if enabled[model.AgentAntigravity] {
+		if fileExists(filepath.Join(dir, "conversation_summaries.db")) || dirExists(filepath.Join(dir, "brain")) {
+			found, warns := DiscoverAntigravity(ctx, dir, nil, false, includeRaw)
+			sessions = append(sessions, found...)
+			warnings = append(warnings, warns...)
+		} else if tp := filepath.Join(dir, ".system_generated", "logs", "transcript.jsonl"); fileExists(tp) {
+			s, err := ParseAntigravityTranscriptFile(tp, filepath.Base(dir), antigravitySummaryMeta{}, "", nil, includeRaw)
+			if err != nil {
+				warnings = append(warnings, fmt.Sprintf("antigravity %s: %v", tp, err))
+			} else if s != nil {
+				sessions = append(sessions, s)
+			}
+		} else if tp := filepath.Join(dir, "transcript.jsonl"); fileExists(tp) {
+			s, err := ParseAntigravityTranscriptFile(tp, "", antigravitySummaryMeta{}, "", nil, includeRaw)
+			if err != nil {
+				warnings = append(warnings, fmt.Sprintf("antigravity %s: %v", tp, err))
+			} else if s != nil {
+				sessions = append(sessions, s)
+			}
+		}
+	}
+
+	// Case D: Directory contains or is agent-transcripts/ (Cursor Agent).
 	if enabled[model.AgentCursorAgent] {
 		if strings.EqualFold(filepath.Base(dir), "agent-transcripts") {
 			found, warns := scanCursorTranscriptsDir(dir, filepath.Base(filepath.Dir(dir)), dir, includeRaw)
@@ -243,25 +357,54 @@ func scanDirectTraceDir(ctx context.Context, dir string, enabled map[model.Agent
 		}
 	}
 
-	// Case C: Walk for Codex rollout-*.jsonl files directly inside dir.
-	if enabled[model.AgentCodex] {
-		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
+	// Case E: Directory is a Gemini CLI chats/ dir.
+	if enabled[model.AgentGemini] && strings.EqualFold(filepath.Base(dir), "chats") {
+		if entries, err := os.ReadDir(dir); err == nil {
+			for _, e := range entries {
+				if e.IsDir() {
+					continue
+				}
+				ext := strings.ToLower(filepath.Ext(e.Name()))
+				if ext == ".json" || ext == ".jsonl" {
+					s, err := ParseGeminiFile(filepath.Join(dir, e.Name()), "", nil, includeRaw)
+					if err != nil {
+						warnings = append(warnings, fmt.Sprintf("gemini %s: %v", e.Name(), err))
+					} else if s != nil {
+						sessions = append(sessions, s)
+					}
+				}
+			}
+		}
+	}
+
+	// Case F: Walk for Codex rollout-*.jsonl or Copilot session-state/*.jsonl files.
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if enabled[model.AgentCodex] && strings.HasPrefix(d.Name(), "rollout-") && strings.HasSuffix(d.Name(), ".jsonl") {
+			s, parseErr := ParseCodexFile(path, nil, false, includeRaw)
+			if parseErr != nil {
+				warnings = append(warnings, fmt.Sprintf("codex %s: %v", filepath.Base(path), parseErr))
 				return nil
 			}
-			if strings.HasPrefix(d.Name(), "rollout-") && strings.HasSuffix(d.Name(), ".jsonl") {
-				s, parseErr := ParseCodexFile(path, nil, false, includeRaw)
-				if parseErr != nil {
-					warnings = append(warnings, fmt.Sprintf("codex %s: %v", filepath.Base(path), parseErr))
-					return nil
-				}
-				if s != nil {
-					sessions = append(sessions, s)
-				}
+			if s != nil {
+				sessions = append(sessions, s)
 			}
 			return nil
-		})
-	}
+		}
+		if enabled[model.AgentCopilot] && strings.EqualFold(filepath.Base(dir), "session-state") && strings.HasSuffix(d.Name(), ".jsonl") {
+			s, parseErr := ParseCopilotFile(path, nil, false, includeRaw)
+			if parseErr != nil {
+				warnings = append(warnings, fmt.Sprintf("copilot %s: %v", filepath.Base(path), parseErr))
+				return nil
+			}
+			if s != nil {
+				sessions = append(sessions, s)
+			}
+		}
+		return nil
+	})
 
 	return sessions, warnings
 }
@@ -298,7 +441,6 @@ func detectCursorSubagentParent(root, path string) string {
 		return ""
 	}
 	parts := strings.Split(filepath.ToSlash(rel), "/")
-	// Expected subagent shape: <parent-id>/subagents/<child-id>.jsonl
 	if len(parts) >= 3 && parts[1] == "subagents" {
 		return parts[0]
 	}
@@ -307,7 +449,7 @@ func detectCursorSubagentParent(root, path string) string {
 
 func resolveCodexRoots(overrides []string) []string {
 	if len(overrides) > 0 {
-		return overrides
+		return dedupDirs(overrides)
 	}
 	var roots []string
 	if env := strings.TrimSpace(os.Getenv("CODEX_HOME")); env != "" {
@@ -321,7 +463,7 @@ func resolveCodexRoots(overrides []string) []string {
 
 func resolveCursorProjectsRoots(overrides []string) []string {
 	if len(overrides) > 0 {
-		return overrides
+		return dedupDirs(overrides)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -332,7 +474,7 @@ func resolveCursorProjectsRoots(overrides []string) []string {
 
 func resolveCursorUserDirs(overrides []string) []string {
 	if len(overrides) > 0 {
-		return overrides
+		return dedupDirs(overrides)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -358,7 +500,7 @@ func resolveCursorUserDirs(overrides []string) []string {
 
 func resolveClaudeProjectsRoots(overrides []string) []string {
 	if len(overrides) > 0 {
-		return overrides
+		return dedupDirs(overrides)
 	}
 	var roots []string
 	if env := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR")); env != "" {
@@ -368,6 +510,97 @@ func resolveClaudeProjectsRoots(overrides []string) []string {
 		roots = append(roots, filepath.Join(home, ".claude", "projects"))
 	}
 	return dedupDirs(roots)
+}
+
+func resolveAntigravityRoots(overrides []string) []string {
+	if len(overrides) > 0 {
+		return dedupDirs(overrides)
+	}
+	var roots []string
+	if env := strings.TrimSpace(os.Getenv("ANTIGRAVITY_DIR")); env != "" {
+		roots = append(roots, env)
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		roots = append(roots,
+			filepath.Join(home, ".gemini", "antigravity"),
+			filepath.Join(home, ".gemini", "antigravity-cli"),
+		)
+	}
+	return dedupDirs(roots)
+}
+
+func resolveGeminiRoots(overrides []string) []string {
+	if len(overrides) > 0 {
+		return dedupDirs(overrides)
+	}
+	var roots []string
+	if env := strings.TrimSpace(os.Getenv("GEMINI_CLI_HOME")); env != "" {
+		roots = append(roots, env)
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		roots = append(roots, filepath.Join(home, ".gemini"))
+	}
+	return dedupDirs(roots)
+}
+
+func resolveCopilotRoots(overrides []string) []string {
+	if len(overrides) > 0 {
+		return dedupDirs(overrides)
+	}
+	var roots []string
+	if env := strings.TrimSpace(os.Getenv("COPILOT_HOME")); env != "" {
+		roots = append(roots, env)
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		roots = append(roots, filepath.Join(home, ".copilot"))
+	}
+	return dedupDirs(roots)
+}
+
+func resolveVSCodeUserDirs(overrides []string) []string {
+	if len(overrides) > 0 {
+		return dedupDirs(overrides)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	var dirs []string
+	variants := []string{"Code", "Code - Insiders"}
+	switch runtime.GOOS {
+	case "darwin":
+		for _, v := range variants {
+			dirs = append(dirs, filepath.Join(home, "Library", "Application Support", v, "User"))
+		}
+	case "windows":
+		appData := os.Getenv("APPDATA")
+		for _, v := range variants {
+			if appData != "" {
+				dirs = append(dirs, filepath.Join(appData, v, "User"))
+			}
+			dirs = append(dirs, filepath.Join(home, "AppData", "Roaming", v, "User"))
+		}
+	default:
+		xdg := os.Getenv("XDG_CONFIG_HOME")
+		for _, v := range variants {
+			if xdg != "" {
+				dirs = append(dirs, filepath.Join(xdg, v, "User"))
+			}
+			dirs = append(dirs, filepath.Join(home, ".config", v, "User"))
+		}
+	}
+	return dedupDirs(dirs)
+}
+
+func resolveClineSessionsDirs(overrides []string) []string {
+	if len(overrides) > 0 {
+		return dedupDirs(overrides)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	return dedupDirs([]string{filepath.Join(home, ".cline", "data", "sessions")})
 }
 
 func dedupDirs(dirs []string) []string {
@@ -390,8 +623,6 @@ func inDateWindow(s *model.Session, since, until time.Time) bool {
 	if since.IsZero() && until.IsZero() {
 		return true
 	}
-	// Use EndedAt for --since (captures sessions active during the window)
-	// and StartedAt for --until.
 	start := s.StartedAt
 	end := s.EndedAt
 	if end.IsZero() {

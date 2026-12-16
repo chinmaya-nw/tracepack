@@ -19,7 +19,7 @@ import (
 	"tracepack/internal/secrets"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 type multiStringFlag []string
 
@@ -62,15 +62,21 @@ func run(args []string) error {
 		noHTML       bool
 		noRedact     bool
 		showVersion  bool
-		codexDir     string
-		cursorDir    string
-		cursorUser   string
-		claudeDir    string
+		codexDir       string
+		cursorDir      string
+		cursorUser     string
+		claudeDir      string
+		antigravityDir string
+		geminiDir      string
+		copilotDir     string
+		vscodeUserDir  string
+		opencodeDir    string
+		clineDir       string
 	)
 
 	fs.Var(&foldersFlag, "folder", "Project folder path to match sessions for (repeatable or comma-separated)")
 	fs.Var(&foldersFlag, "f", "Shorthand for --folder")
-	fs.StringVar(&agentsFlag, "agents", "codex,cursor-agent,cursor-ide,claude", "Comma-separated agents to include: codex,cursor-agent,cursor-ide,claude (or 'cursor' for both Cursor stores)")
+	fs.StringVar(&agentsFlag, "agents", "all", "Comma-separated agents: all, codex, cursor (cursor-agent,cursor-ide), claude, antigravity, gemini, copilot (copilot,vscode-copilot), opencode, cline, aider")
 	fs.StringVar(&teamFlag, "team", "", "Team name (included in manifest.json and default zip filename)")
 	fs.StringVar(&userFlag, "name", "", "Participant name or email (optional, included in manifest.json)")
 	fs.StringVar(&sinceFlag, "since", "", "Include sessions active on/after date (YYYY-MM-DD or RFC3339)")
@@ -91,9 +97,19 @@ func run(args []string) error {
 	fs.StringVar(&cursorDir, "cursor-projects-dir", "", "Override ~/.cursor/projects directory")
 	fs.StringVar(&cursorUser, "cursor-user-dir", "", "Override Cursor User directory (containing globalStorage/state.vscdb)")
 	fs.StringVar(&claudeDir, "claude-projects-dir", "", "Override ~/.claude/projects directory")
+	fs.StringVar(&antigravityDir, "antigravity-dir", "", "Override ~/.gemini/antigravity directory")
+	fs.StringVar(&geminiDir, "gemini-dir", "", "Override ~/.gemini directory (Gemini CLI)")
+	fs.StringVar(&copilotDir, "copilot-dir", "", "Override ~/.copilot directory")
+	fs.StringVar(&vscodeUserDir, "vscode-user-dir", "", "Override VS Code User directory")
+	fs.StringVar(&opencodeDir, "opencode-dir", "", "Override ~/.local/share/opencode directory")
+	fs.StringVar(&clineDir, "cline-dir", "", "Override ~/.cline/data/sessions directory")
 
 	fs.Usage = func() {
-		fmt.Fprintf(os.Stderr, `tracepack v%s — Package Cursor & Codex session traces into a form-ready .zip
+		fmt.Fprintf(os.Stderr, `tracepack v%s — Package AI coding agent session traces into a form-ready .zip
+
+Supported agents:
+  codex, cursor-agent, cursor-ide, claude, antigravity, gemini,
+  copilot, vscode-copilot, opencode, cline, aider
 
 Usage:
   tracepack [flags] [folder1 folder2 ...]
@@ -182,7 +198,7 @@ Flags:
 		return fmt.Errorf("invalid --until: %w", err)
 	}
 
-	fmt.Println("Scanning local Cursor / Codex / Claude traces for folders:")
+	fmt.Println("Scanning local coding agent traces for folders:")
 	for _, f := range folderSet.Folders {
 		tag := ""
 		if f.IsTraceStore {
@@ -209,6 +225,24 @@ Flags:
 	}
 	if claudeDir != "" {
 		opts.ClaudeProjectsDirs = []string{claudeDir}
+	}
+	if antigravityDir != "" {
+		opts.AntigravityDirs = []string{antigravityDir}
+	}
+	if geminiDir != "" {
+		opts.GeminiDirs = []string{geminiDir}
+	}
+	if copilotDir != "" {
+		opts.CopilotDirs = []string{copilotDir}
+	}
+	if vscodeUserDir != "" {
+		opts.VSCodeUserDirs = []string{vscodeUserDir}
+	}
+	if opencodeDir != "" {
+		opts.OpenCodeDirs = []string{opencodeDir}
+	}
+	if clineDir != "" {
+		opts.ClineDirs = []string{clineDir}
 	}
 
 	discovered, err := parser.Discover(context.Background(), opts)
@@ -321,10 +355,9 @@ func parseAgentsFlag(raw string) ([]model.AgentType, error) {
 		switch strings.ToLower(strings.TrimSpace(tok)) {
 		case "":
 		case "all":
-			add(model.AgentCodex)
-			add(model.AgentCursorAgent)
-			add(model.AgentCursorIDE)
-			add(model.AgentClaude)
+			for _, a := range model.AllAgents {
+				add(a)
+			}
 		case "codex":
 			add(model.AgentCodex)
 		case "cursor":
@@ -336,8 +369,25 @@ func parseAgentsFlag(raw string) ([]model.AgentType, error) {
 			add(model.AgentCursorIDE)
 		case "claude", "claude-code":
 			add(model.AgentClaude)
+		case "antigravity", "agy":
+			add(model.AgentAntigravity)
+		case "gemini", "gemini-cli":
+			add(model.AgentGemini)
+		case "copilot":
+			add(model.AgentCopilot)
+			add(model.AgentVSCodeCopilot)
+		case "copilot-cli":
+			add(model.AgentCopilot)
+		case "vscode-copilot", "vscode":
+			add(model.AgentVSCodeCopilot)
+		case "opencode":
+			add(model.AgentOpenCode)
+		case "cline":
+			add(model.AgentCline)
+		case "aider":
+			add(model.AgentAider)
 		default:
-			return nil, fmt.Errorf("unknown agent %q (expected codex, cursor, cursor-agent, cursor-ide, claude, or all)", tok)
+			return nil, fmt.Errorf("unknown agent %q (expected all, codex, cursor, cursor-agent, cursor-ide, claude, antigravity, gemini, copilot, vscode-copilot, opencode, cline, aider)", tok)
 		}
 	}
 	if len(out) == 0 {

@@ -44,6 +44,9 @@ var indexTmpl = template.Must(template.New("index").Funcs(template.FuncMap{
   .badge-codex { background:#065f46; color:#a7f3d0; }
   .badge-cursor-agent, .badge-cursor-ide { background:#1e3a8a; color:#bfdbfe; }
   .badge-claude { background:#7c2d12; color:#fed7aa; }
+  .badge-antigravity, .badge-gemini { background:#4c1d95; color:#ddd6fe; }
+  .badge-copilot, .badge-vscode-copilot { background:#134e4a; color:#99f6e4; }
+  .badge-opencode, .badge-cline, .badge-aider { background:#713f12; color:#fef08a; }
   a { color:var(--accent); text-decoration:none; }
   a:hover { text-decoration:underline; }
   .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
